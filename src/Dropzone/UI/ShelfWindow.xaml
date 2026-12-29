@@ -198,7 +198,7 @@
             </Border>
 
             <!-- Toast -->
-            <Border x:Name="Toast" Grid.Row="1" VerticalAlignment="Bottom" Margin="10,0,10,10" CornerRadius="11" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource PanelEdge}" BorderThickness="1" Visibility="Collapsed">
+            <Border x:Name="Toast" Grid.Row="1" VerticalAlignment="Bottom" Margin="10,0,10,10" CornerRadius="11" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource PanelEdge}" BorderThickness="1" IsHitTestVisible="False" Visibility="Collapsed">
                 <Border.RenderTransform><TranslateTransform x:Name="ToastMove"/></Border.RenderTransform>
                 <Grid>
                     <Border x:Name="ToastProgress" HorizontalAlignment="Left" VerticalAlignment="Bottom" Height="3" CornerRadius="1.5" Margin="8,0,8,3" Background="{DynamicResource Accent}" Width="0"/>

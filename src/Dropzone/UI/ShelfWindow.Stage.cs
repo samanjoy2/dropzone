@@ -376,6 +376,8 @@ public partial class ShelfWindow
         }
 
         double px = PanelXFor(_settings.Dock);
+        // Starts on the screen being used, then stays there; otherwise it would follow the pointer between screens.
+        if (_settings.X is null || _settings.Y is null) (_settings.X, _settings.Y) = ((int)(x + px * s), (int)(y + m));
         if (animate)
         {
             _winX.To(x, Spring.Morph);

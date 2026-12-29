@@ -159,6 +159,7 @@ internal static class UiTour
         if (fold)
         {
             // Dock on the side the pointer is not on, because the shelf stays open under it.
+            library.Settings.HotkeyKey = 0x87; // F24: a shortcut taken by a running Dropzone would show a message, and hide bugs that need none.
             GetCursorPos(out int px, out _);
             library.Settings.Dock = px > SystemParameters.PrimaryScreenWidth * VisualTreeHelper.GetDpi(new Grid()).DpiScaleX / 2 ? Dropzone.Model.Dock.Left : Dropzone.Model.Dock.Right;
         }
@@ -238,11 +239,12 @@ internal static class UiTour
     private static Rect TabOnScreen() => (Rect)Call("OnScreen", typeof(ShelfWindow).GetProperty("TabRect", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_w))!;
 
     /// <summary>Drags the tab between two points of the primary screen, given as fractions of it, without the real pointer.</summary>
-    private static async Task<double> Slide(Point to, int steps = 40, int pause = 8, bool rest = true)
+    private static async Task<double> Slide(Point to, int steps = 40, int pause = 8, bool rest = true, Win32.RECT? screen = null)
     {
         var tab = TabOnScreen();
         var work = Win32.MonitorAt((int)tab.X, (int)tab.Y + 20, out _).rcWork;
         var from = new Point(tab.X + (library.Settings.Dock == Dropzone.Model.Dock.Left ? tab.Width - 6 : 6), tab.Y + tab.Height / 2);
+        work = screen ?? work;
         var end = new Point(work.Left + to.X * (work.Right - 1 - work.Left), work.Top + to.Y * (work.Bottom - 1 - work.Top));
         Win32.POINT At(double k) => new() { X = (int)(from.X + (end.X - from.X) * k), Y = (int)(from.Y + (end.Y - from.Y) * k) };
         Call("TabGrab", At(0));
@@ -277,6 +279,25 @@ internal static class UiTour
             await Wait(700);
             var panel = (Rect)Call("PanelOnScreen")!;
             report(panel.X >= work.Left && panel.Y >= work.Top && panel.Right <= work.Right && panel.Bottom <= work.Bottom, "  and the shelf opens fully on the screen there", 0);
+            Call("CollapseToTab");
+            await Wait(700);
+        }
+        // To the outer edge of another screen and back, when there is one.
+        var home = Win32.MonitorAt((int)TabOnScreen().X, (int)TabOnScreen().Y + 20, out _).rcWork;
+        var others = new[] { SystemParameters.VirtualScreenLeft + 50, SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 50 }
+            .Select(v => Win32.MonitorAt((int)v, (home.Top + home.Bottom) / 2, out _).rcWork).Where(w => w.Left != home.Left).ToArray();
+        if (others.Length == 0) Console.WriteLine("  --   only one screen here, so moving between screens is not checked");
+        foreach (var target in others.SelectMany(o => new[] { o, home }))
+        {
+            double x = target.Left < home.Left ? 0 : 1;
+            await Slide(new Point(x, 0.7), screen: target);
+            await Wait(900);
+            var tab = TabOnScreen();
+            bool there = x == 0 ? Math.Abs(tab.Right - target.Left) < 60 : Math.Abs(tab.X - target.Right) < 60;
+            Call("Open", true);
+            await Wait(700);
+            var panel = (Rect)Call("PanelOnScreen")!;
+            report(there && panel.X >= target.Left && panel.Right <= target.Right && panel.Y >= target.Top && panel.Bottom <= target.Bottom, $"tab moves to the screen at {target.Left}, and the shelf opens there", 0);
             Call("CollapseToTab");
             await Wait(700);
         }
@@ -466,13 +487,14 @@ internal static class UiTour
         Check(Part<Border>("DropCaption").Opacity == 0, "leaving clears the drop hint");
         Call("CollapseToTab");
         await Wait(700);
+        var before = (Rect)Call("PanelOnScreen")!;
         Call("VisitCursor");
         await Wait(700);
         Check(Stance() == "Open", "a shake brings the shelf to the cursor", Stance());
         Call("CollapseToTab");
         await Wait(1000);
         var home = (Rect)Call("PanelOnScreen")!;
-        Check(Stance() == "Tab" && home.Right > SystemParameters.WorkArea.Right - 20, "and it returns to its edge", (Stance(), home));
+        Check(Stance() == "Tab" && home == before, "and it returns to its edge", (Stance(), before, home));
         return all;
     }
 
