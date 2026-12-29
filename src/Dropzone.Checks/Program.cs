@@ -33,6 +33,13 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        int code = Run(args);
+        PdfPages.EndProcess(code); // As the app does; see there.
+        return code;
+    }
+
+    private static int Run(string[] args)
+    {
         if (args is ["--timing", var folder]) return UiTour.Run(folder, null);
         if (args is ["--drop", var dropData, var dropFile]) return UiTour.Run(dropData, null, dropFile);
         if (args is ["--tour", var data, var pictures]) return UiTour.Run(data, pictures);
@@ -277,8 +284,7 @@ internal static class Program
 
     private static void Rendering()
     {
-        // On a background thread, as in the app. On the main thread, a computer without a graphics card
-        // can fail while the process ends.
+        // On a background thread, as in the app.
         var file = MakePdf();
         var (count, page) = Task.Run(() => { using var pdf = PdfPages.Open(file); return (pdf.Count, pdf.Render(0, 400)); }).GetAwaiter().GetResult();
         Check(count == 2, "page count", count);
