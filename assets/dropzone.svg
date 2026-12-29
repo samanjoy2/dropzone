@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Dropzone">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26262A"/><stop offset="1" stop-color="#050506"/></linearGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#g)" stroke="#fff" stroke-opacity=".2"/>
+  <rect x="16" y="13" width="20" height="26" rx="4" fill="#4ADEA8" transform="rotate(-9 26 26)"/>
+  <rect x="28" y="14" width="20" height="26" rx="4" fill="#6CB6FF" transform="rotate(8 38 28)"/>
+  <path d="M10 35H22C24 35 24 41 27 41H37C40 41 40 35 42 35H54V46C54 51 51 54 46 54H18C13 54 10 51 10 46Z" fill="#F4F1EA"/>
+</svg>

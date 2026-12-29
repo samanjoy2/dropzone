@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Dropzone</RootNamespace>
+    <AssemblyName>Dropzone</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Dropzone</Product>
+    <Description>A floating shelf for files, links, images and text.</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>false</SelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Dropzone.ico</ApplicationIcon>
+    <!-- One small UI process: no background GC thread, no satellite language folders. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+    <!-- Keep the build computer's folder names out of the file. -->
+    <PathMap>$(MSBuildProjectDirectory)=/Dropzone</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Dropzone.Checks" />
+  </ItemGroup>
+
+</Project>

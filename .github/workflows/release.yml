@@ -1,0 +1,36 @@
+# Pushing a tag such as v1.0.0 builds both downloads and publishes them as a release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Checks
+        shell: pwsh
+        run: |
+          dotnet run --project src/Dropzone.Checks -c Release
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Build
+        shell: pwsh
+        run: ./tools/publish.ps1 -Version $env:TAG.TrimStart('v')
+      - name: Publish release
+        shell: pwsh
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $files = Get-ChildItem dist -File -Filter "Dropzone-$version-*.exe"
+          if ($files.Count -ne 2) { throw 'Expected two downloads.' }
+          $files | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
+          gh release create $env:TAG $files.FullName dist/SHA256SUMS.txt --title "Dropzone $version" --notes-file "docs/releases/$version.md"
+          if ($LASTEXITCODE) { exit 1 }
