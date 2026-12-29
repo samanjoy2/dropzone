@@ -46,6 +46,12 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) => LogCrash(args.Exception, library);
     }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        base.OnExit(e);
+        Native.PdfPages.EndProcess(e.ApplicationExitCode);
+    }
+
     /// <summary>Saves the shelves before the process goes down, and leaves a log to look at.</summary>
     private static void LogCrash(Exception error, Library library)
     {

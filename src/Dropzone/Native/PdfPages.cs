@@ -17,6 +17,7 @@ internal sealed unsafe class PdfPages : IDisposable
     private static readonly Guid IidAsyncInfo = new("00000036-0000-0000-c000-000000000046");
 
     private readonly Lock _lock = new();
+    private static volatile bool _used;
     private nint _document, _source;
 
     public int Count { get; private set; }
@@ -25,6 +26,7 @@ internal sealed unsafe class PdfPages : IDisposable
     public static PdfPages Open(string path)
     {
         var pdf = new PdfPages();
+        _used = true;
         nint statics = 0, operation = 0;
         try
         {
@@ -113,6 +115,18 @@ internal sealed unsafe class PdfPages : IDisposable
             Release(ref _source);
         }
     }
+
+    /// <summary>
+    /// Call last, when everything is saved. Without a graphics card, Windows' PDF component crashes while the
+    /// process ends: it closes its software renderer (d3d10warp) after the threads that needs are gone.
+    /// Ending the process directly skips that cleanup. Does nothing if no PDF was opened.
+    /// </summary>
+    public static void EndProcess(int exitCode)
+    {
+        if (_used) TerminateProcess(-1, (uint)exitCode); // -1 is this process.
+    }
+
+    [DllImport("kernel32.dll")] private static extern bool TerminateProcess(nint process, uint exitCode);
 
     private static void* Slot(nint obj, int index) => (*(void***)obj)[index];
 
