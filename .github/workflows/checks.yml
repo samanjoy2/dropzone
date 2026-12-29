@@ -1,0 +1,31 @@
+# Runs on every change, and before each release.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Windows Server shows icons instead of thumbnails unless told otherwise.
+      - name: Turn on thumbnails
+        shell: pwsh
+        run: |
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+          "IconsOnly was: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).IconsOnly)"
+          if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
+          Set-ItemProperty $key IconsOnly 0 -Type DWord
+      - name: Checks
+        shell: pwsh
+        run: |
+          dotnet run --project src/Dropzone.Checks -c Release
+          if ($LASTEXITCODE) { exit 1 }

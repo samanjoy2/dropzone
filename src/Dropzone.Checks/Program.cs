@@ -290,7 +290,8 @@ internal static class Program
         enc.Frames.Add(BitmapFrame.Create(Picture(300, 150, Colors.Teal)));
         using (var f = File.Create(png)) enc.Save(f);
         var thumb = Thumbnails.Load(png, 96);
-        Check(thumb is not null && PixelAt(thumb, thumb.PixelWidth / 2, thumb.PixelHeight / 2) is { G: > 110, R: < 20, A: 255 }, "picture thumbnail");
+        Check(thumb is not null && PixelAt(thumb, thumb.PixelWidth / 2, thumb.PixelHeight / 2) is { G: > 110, R: < 20, A: 255 }, "picture thumbnail",
+            thumb is null ? "none" : (thumb.PixelWidth, thumb.PixelHeight, PixelAt(thumb, thumb.PixelWidth / 2, thumb.PixelHeight / 2)));
         var icon = Thumbnails.Load(Path.Combine(Environment.SystemDirectory, "notepad.exe"), 72);
         Check(icon is not null && PixelAt(icon, 0, 0).A < 255, "icon keeps transparency", icon is null ? null : PixelAt(icon, 0, 0));
         Check(Thumbnails.Load(Path.Combine(_work, "none.txt"), 72) is null, "missing file gives no thumbnail");
