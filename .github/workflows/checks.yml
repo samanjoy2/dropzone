@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      version:
+        type: string
+        default: 1.0.0
 permissions:
   contents: read
 jobs:
@@ -12,8 +16,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       # Windows Server shows icons instead of thumbnails unless told otherwise.
@@ -21,7 +25,6 @@ jobs:
         shell: pwsh
         run: |
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
-          "IconsOnly was: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).IconsOnly)"
           if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }
           Set-ItemProperty $key IconsOnly 0 -Type DWord
       - name: Checks
@@ -29,3 +32,28 @@ jobs:
         run: |
           dotnet run --project src/Dropzone.Checks -c Release
           if ($LASTEXITCODE) { exit 1 }
+  downloads:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version || '1.0.0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
+          & ./tools/publish.ps1 -Version $env:VERSION -Makensis $nsis
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./tools/test-setup.ps1 -Version $env:VERSION
+      - uses: actions/upload-artifact@v7
+        with:
+          name: downloads
+          path: dist/Dropzone-*.exe
+          if-no-files-found: error
+          compression-level: 0
