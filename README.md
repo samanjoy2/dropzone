@@ -35,12 +35,17 @@ Get the newest version from the [latest release](https://github.com/samanjoy2/dr
 
 | File | Size | Choose it if |
 | --- | --- | --- |
-| `Dropzone-<version>-standalone.exe` | 64 MB | You just want it to work. Nothing to install. |
-| `Dropzone-<version>-needs-dotnet10.exe` | 1 MB | You have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). It also uses less memory. |
+| `Dropzone-<version>-setup.exe` | 41 MB | You want it installed, with a Start menu entry and an uninstaller. **Best for most people.** |
+| `Dropzone-<version>-standalone.exe` | 64 MB | You want one file that runs from anywhere, with nothing to install. |
+| `Dropzone-<version>-needs-dotnet10.exe` | 1 MB | You already have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). |
 
-There is no installer: put the file where you like and run it. It needs 64-bit Windows 10 or 11 and no administrator rights. It is not signed yet, so Windows may say the publisher is unknown.
+Dropzone needs 64-bit Windows 10 or 11, and no administrator rights. It is not signed yet, so Windows may say the publisher is unknown.
 
-To update, quit Dropzone, replace the file and start it again. Your shelves and settings stay.
+### Updating
+
+Run the new setup file over the old version. It closes Dropzone, replaces it and keeps your shelves and settings. With the single files, quit Dropzone and replace the file.
+
+To remove it, use **Settings → Apps → Installed apps** in Windows. You are asked whether to delete your shelves too.
 
 ## What you can do
 
@@ -139,14 +144,14 @@ cd dropzone
 dotnet run --project src/Dropzone -c Release
 ```
 
-Run the checks, or build both downloads into `dist`:
+Run the checks, or build the downloads into `dist`. The setup file needs [NSIS 3](https://nsis.sourceforge.io):
 
 ```powershell
 dotnet run --project src/Dropzone.Checks -c Release
 powershell -ExecutionPolicy Bypass -File tools/publish.ps1
 ```
 
-Pushing a tag such as `v1.0.0` runs the checks and publishes a release, with notes from `docs/releases/1.0.0.md`.
+Pushing a tag such as `v1.0.0` runs the checks, tests the setup file and publishes a release, with notes from `docs/releases/1.0.0.md`.
 
 ### Project layout
 
@@ -156,7 +161,7 @@ src/Dropzone/Model/      Shelves, items, settings and saving
 src/Dropzone/Native/     Windows: drag and drop, thumbnails, PDF, tray, shortcuts
 src/Dropzone/UI/         Shelf, settings, preview and colours
 src/Dropzone.Checks/     Checks, frame timing and the screenshots on this page
-tools/                   Publishing and the app icon
+tools/                   Publishing, the setup program and the app icon
 ```
 
 ## Help
