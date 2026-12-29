@@ -119,7 +119,7 @@ internal static class UiTour
         Console.WriteLine($"{what,-26} {1000 / gaps.Average(),6:0} fps   median {gaps[gaps.Count / 2],5:0.0} ms   p99 {gaps[(int)(gaps.Count * .99)],5:0.0} ms   worst {gaps[^1],5:0.0} ms   cpu {used / clock.ElapsedMilliseconds * 100,4:0}% of a core   alloc {(GC.GetTotalAllocatedBytes() - alloc) / 1024,5:N0} KB");
     }
 
-    public static int Run(string data, string? pictures, string? dropFile = null, bool film = false)
+    public static int Run(string data, string? pictures, string? dropFile = null, bool film = false, string? exitPdf = null)
     {
         if (pictures is not null) Directory.CreateDirectory(_out = pictures);
         Stash.UseDataDir(data);
@@ -135,6 +135,7 @@ internal static class UiTour
                 await Open();
                 if (dropFile is not null) code = await OleDrop(dropFile) ? 0 : 1;
                 else if (film) await Film();
+                else if (exitPdf is not null) await PreviewThenQuit(exitPdf);
                 else if (pictures is not null) await Tour();
                 else await Timing();
             }
@@ -247,6 +248,17 @@ internal static class UiTour
         Shot((FrameworkElement)ghost.Content, "25-ghost");
         ghost.GetType().GetMethod("End")!.Invoke(ghost, [true]);
         await Wait(500);
+    }
+
+    /// <summary>The process must also end cleanly after Windows' PDF renderer was used; the exit code tells.</summary>
+    private static async Task PreviewThenQuit(string pdf)
+    {
+        var item = new ShelfItem { Kind = ItemKind.File, Path = pdf, Title = Path.GetFileName(pdf) };
+        library.Active.Items.Add(item);
+        await Wait(500);
+        Call("ShowPreview", item);
+        await Wait(2000);
+        Console.WriteLine("previewed a PDF, now quitting");
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint GetProp(nint hwnd, string name);
