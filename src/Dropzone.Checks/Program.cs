@@ -277,16 +277,15 @@ internal static class Program
 
     private static void Rendering()
     {
-        using (var pdf = PdfPages.Open(MakePdf()))
-        {
-            Check(pdf.Count == 2, "page count", pdf.Count);
-            var page = pdf.Render(0, 400);
-            Check(page.PixelWidth == 400 && page.PixelHeight == 400, "requested width", (page.PixelWidth, page.PixelHeight));
-            Check(PixelAt(page, 200, 300) is { R: > 240, G: < 20 } && PixelAt(page, 200, 60) is { R: > 240, G: > 240 }, "page is drawn the right way up");
-        }
-        bool threw = false;
-        try { PdfPages.Open(Make("bad.pdf", "not a pdf")); } catch (Exception) { threw = true; }
-        Check(threw, "damaged PDF is reported");
+        // On a background thread, as in the app. On the main thread, a computer without a graphics card
+        // can fail while the process ends.
+        var file = MakePdf();
+        var (count, page) = Task.Run(() => { using var pdf = PdfPages.Open(file); return (pdf.Count, pdf.Render(0, 400)); }).GetAwaiter().GetResult();
+        Check(count == 2, "page count", count);
+        Check(page.PixelWidth == 400 && page.PixelHeight == 400, "requested width", (page.PixelWidth, page.PixelHeight));
+        Check(PixelAt(page, 200, 300) is { R: > 240, G: < 20 } && PixelAt(page, 200, 60) is { R: > 240, G: > 240 }, "page is drawn the right way up");
+        var bad = Make("bad.pdf", "not a pdf");
+        Check(Task.Run(() => { try { PdfPages.Open(bad).Dispose(); return false; } catch (Exception) { return true; } }).GetAwaiter().GetResult(), "damaged PDF is reported");
 
         var png = Path.Combine(_work, "teal.png");
         var enc = new PngBitmapEncoder();

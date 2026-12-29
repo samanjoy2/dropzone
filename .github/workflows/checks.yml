@@ -32,6 +32,9 @@ jobs:
         run: |
           dotnet run --project src/Dropzone.Checks -c Release
           if ($LASTEXITCODE) { exit 1 }
+          # The real window: open a PDF preview, then quit.
+          dotnet run --project src/Dropzone.Checks -c Release --no-build -- --exit
+          if ($LASTEXITCODE) { 'The app did not close cleanly: {0:X8}' -f $LASTEXITCODE; exit 1 }
   downloads:
     runs-on: windows-latest
     timeout-minutes: 15
