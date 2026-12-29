@@ -251,7 +251,7 @@ internal static class UiTour
         double off = 0;
         for (int i = 1; i <= steps; i++)
         {
-            await Wait(pause);
+            if (i % 4 != 0) await Wait(pause); // Some moves come right after each other, as from a fast mouse.
             var p = At((double)i / steps);
             Call("TabDrag", p);
             var now = TabOnScreen();

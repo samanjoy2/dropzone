@@ -85,12 +85,15 @@ public partial class ShelfWindow
         double s = DpiScale;
         if (!_tabMoved && Math.Abs(p.X - _tabStart.X) + Math.Abs(p.Y - _tabStart.Y) < 5 * s) return; // Still a click.
         _tabMoved = true;
-        double dt = Stopwatch.GetElapsedTime(_tabTime).TotalSeconds;
-        if (dt < 0.004) return; // A fast mouse reports far more often than the screen can show.
-        double keep = Math.Exp(-dt / 0.04), x = p.X - _tabGrabX * s, y = p.Y - _tabGrabY * s;
-        _tabSpeedX = _tabSpeedX * keep + (x - _tabX) / dt * (1 - keep);
-        _tabSpeedY = _tabSpeedY * keep + (y - _tabY) / dt * (1 - keep);
-        _tabTime = Stopwatch.GetTimestamp();
+        double x = p.X - _tabGrabX * s, y = p.Y - _tabGrabY * s, dt = Stopwatch.GetElapsedTime(_tabTime).TotalSeconds;
+        if (dt >= 0.004) // Shorter steps say little about speed. The tab itself follows every one.
+        {
+            double keep = Math.Exp(-dt / 0.04);
+            _tabSpeedX = _tabSpeedX * keep + (x - _tabX) / dt * (1 - keep);
+            _tabSpeedY = _tabSpeedY * keep + (y - _tabY) / dt * (1 - keep);
+            _tabTime = Stopwatch.GetTimestamp();
+            (_tabX, _tabY) = (x, y);
+        }
         MoveTab(p, x, y);
     }
 
@@ -99,7 +102,6 @@ public partial class ShelfWindow
     {
         double s = DpiScale, wide = TabWide;
         var work = Win32.MonitorAt(p.X, p.Y, out _).rcWork;
-        (_tabX, _tabY) = (x, y);
         _settings.Dock = side ?? (x + (wide + TabHidden) / 2 * s < (work.Left + work.Right) / 2.0 ? Dock.Left : Dock.Right);
         bool left = _settings.Dock == Dock.Left;
         double pull = left ? (x - work.Left) / s + TabHidden : (work.Right - x) / s - wide;
