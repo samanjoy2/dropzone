@@ -482,6 +482,7 @@ public partial class ShelfWindow : Window, ISettingsHost
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        RestartIdle(Untouched);
         if (e.OriginalSource is TextBox) return;
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         bool onButton = e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase;

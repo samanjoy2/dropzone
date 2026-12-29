@@ -54,7 +54,7 @@ To remove it, use **Settings → Apps → Installed apps** in Windows. You are a
 | **Collect anything** | Drop files, folders, images, links and text, from Explorer or your browser. Press Ctrl+V to paste, or let the shelf collect everything you copy. |
 | **Drag it all out** | Take one item, a selection or the whole shelf into a folder, an email or an upload page. |
 | **Call it when you need it** | Shake the mouse while dragging and the shelf comes to your cursor. Or press Ctrl+Shift+Space. |
-| **Keep it out of the way** | The shelf folds into a small tab at the edge of the screen, and hides in full-screen apps. |
+| **Keep it out of the way** | The shelf folds into a small tab at the edge of the screen, and hides in full-screen apps. Slide the tab to any height, side or corner. |
 | **Use several shelves** | One for each task, each with its own name and colour. Hold a drag over a tab to switch. |
 | **Look before you open** | Press Space to preview images, PDFs, code, text, folders and links. |
 | **Work on many at once** | Copy or move to a folder, zip together, or send to another shelf. |
@@ -83,7 +83,7 @@ The screenshots show version 1.0.0 with invented files.
 ## Getting started
 
 1. Start Dropzone. The shelf opens at the right edge of the screen.
-2. Drag something onto it. When you move away, it folds into the edge.
+2. Drag something onto it. When you move away, it folds into the edge. Click the tab to open it again, or drag something to it.
 3. Drag the items out again wherever you need them.
 
 | Keys | What they do |

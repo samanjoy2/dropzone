@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Dropzone;
 using Dropzone.Model;
 using Dropzone.Motion;
+using Dropzone.Native;
 using Dropzone.UI;
 
 /// <summary>
@@ -119,7 +120,7 @@ internal static class UiTour
         Console.WriteLine($"{what,-26} {1000 / gaps.Average(),6:0} fps   median {gaps[gaps.Count / 2],5:0.0} ms   p99 {gaps[(int)(gaps.Count * .99)],5:0.0} ms   worst {gaps[^1],5:0.0} ms   cpu {used / clock.ElapsedMilliseconds * 100,4:0}% of a core   alloc {(GC.GetTotalAllocatedBytes() - alloc) / 1024,5:N0} KB");
     }
 
-    public static int Run(string data, string? pictures, string? dropFile = null, bool film = false, string? exitPdf = null)
+    public static int Run(string data, string? pictures, string? dropFile = null, bool film = false, string? exitPdf = null, bool fold = false, bool tab = false)
     {
         if (pictures is not null) Directory.CreateDirectory(_out = pictures);
         Stash.UseDataDir(data);
@@ -132,8 +133,10 @@ internal static class UiTour
         {
             try
             {
-                await Open();
-                if (dropFile is not null) code = await OleDrop(dropFile) ? 0 : 1;
+                await Open(fold, fold || tab || dropFile is not null);
+                if (tab) code = await EdgeTab() ? 0 : 1;
+                else if (fold) code = await Folds() ? 0 : 1;
+                else if (dropFile is not null) code = await OleDrop(dropFile) ? 0 : 1;
                 else if (film) await Film();
                 else if (exitPdf is not null) await PreviewThenQuit(exitPdf);
                 else if (pictures is not null) await Tour();
@@ -149,15 +152,141 @@ internal static class UiTour
     private static Library library = null!;
     private static ShelfListBox list = null!;
 
-    private static async Task Open()
+    private static async Task Open(bool fold, bool autoHide)
     {
         library = new Library();
-        library.Settings.AutoHide = true;
+        library.Settings.AutoHide = autoHide; // The other modes need the shelf to stay open.
+        if (fold)
+        {
+            // Dock on the side the pointer is not on, because the shelf stays open under it.
+            GetCursorPos(out int px, out _);
+            library.Settings.Dock = px > SystemParameters.PrimaryScreenWidth * VisualTreeHelper.GetDpi(new Grid()).DpiScaleX / 2 ? Dropzone.Model.Dock.Left : Dropzone.Model.Dock.Right;
+        }
         Theme.Apply(library.Settings);
         _w = new ShelfWindow(library, false);
         list = Part<ShelfListBox>("List");
         await Wait(1500);
     }
+
+    [DllImport("user32.dll", EntryPoint = "GetCursorPos")]
+    private static extern bool ReadCursor([Out] int[] point);
+
+    private static void GetCursorPos(out int x, out int y)
+    {
+        var p = new int[2];
+        ReadCursor(p);
+        (x, y) = (p[0], p[1]);
+    }
+
+    /// <summary>A shelf that opens and is then left alone has to fold into the edge by itself.</summary>
+    private static async Task<bool> Folds()
+    {
+        async Task<double> UntilFolded()
+        {
+            var clock = Stopwatch.StartNew();
+            while (Stance0() == "Open" && clock.ElapsedMilliseconds < 10000) await Wait(50);
+            return clock.Elapsed.TotalSeconds;
+        }
+        bool ok = true;
+        void Report(bool good, string what, double seconds) { ok &= good; Console.WriteLine($"{(good ? "  ok  " : " FAIL ")} {what} ({Stance0()} after {seconds:0.0} s)"); }
+
+        double t = await UntilFolded();
+        Report(Stance0() == "Tab", "folds after starting, untouched", t + 1.5);
+        await Wait(800);
+
+        Call("Open", true);
+        for (int i = 0; i < 4; i++)
+        {
+            await Wait(2000);
+            list.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(_w)!, 0, System.Windows.Input.Key.Down) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        }
+        Report(Stance0() == "Open", "stays open while keys are used", 8);
+        t = await UntilFolded();
+        Report(Stance0() == "Tab", "folds once the keys rest", t);
+        return ok;
+    }
+
+    /// <summary>Pointing at, clicking and dragging the tab at the screen edge.</summary>
+    private static async Task<bool> EdgeTab()
+    {
+        bool ok = true;
+        void Report(bool good, string what, double _) { ok &= good; Console.WriteLine($"{(good ? "  ok  " : " FAIL ")} {what} ({Stance0()})"); }
+        Call("CollapseToTab");
+        await Wait(700);
+
+        bool Dwelling() => ((DispatcherTimer)typeof(ShelfWindow).GetField("_dwell", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_w)!).IsEnabled;
+        void Mouse(RoutedEvent e) => _w.RaiseEvent(e == UIElement.MouseLeftButtonDownEvent || e == UIElement.MouseLeftButtonUpEvent
+            ? new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = e }
+            : new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = e });
+        Mouse(UIElement.MouseEnterEvent);
+        bool quiet = !Dwelling();
+        await Wait(500);
+        Report(quiet && Stance0() == "Tab", "pointing at the tab does not open it", 0.5);
+        Mouse(UIElement.MouseLeaveEvent);
+        library.Settings.OpenOnHover = true;
+        Mouse(UIElement.MouseEnterEvent);
+        Report(Dwelling(), "unless that is chosen in the settings", 0);
+        Mouse(UIElement.MouseLeaveEvent);
+        library.Settings.OpenOnHover = false;
+        await SlideTab(Report);
+        Mouse(UIElement.MouseLeftButtonDownEvent);
+        Mouse(UIElement.MouseLeftButtonUpEvent);
+        Report(Stance0() == "Open", "a click opens it", 0);
+        return ok;
+    }
+
+    private static Rect TabOnScreen() => (Rect)Call("OnScreen", typeof(ShelfWindow).GetProperty("TabRect", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_w))!;
+
+    /// <summary>Drags the tab between two points of the primary screen, given as fractions of it, without the real pointer.</summary>
+    private static async Task<double> Slide(Point to, int steps = 40, int pause = 8, bool rest = true)
+    {
+        var tab = TabOnScreen();
+        var work = Win32.MonitorAt((int)tab.X, (int)tab.Y + 20, out _).rcWork;
+        var from = new Point(tab.X + (library.Settings.Dock == Dropzone.Model.Dock.Left ? tab.Width - 6 : 6), tab.Y + tab.Height / 2);
+        var end = new Point(work.Left + to.X * (work.Right - 1 - work.Left), work.Top + to.Y * (work.Bottom - 1 - work.Top));
+        Win32.POINT At(double k) => new() { X = (int)(from.X + (end.X - from.X) * k), Y = (int)(from.Y + (end.Y - from.Y) * k) };
+        Call("TabGrab", At(0));
+        double off = 0;
+        for (int i = 1; i <= steps; i++)
+        {
+            await Wait(pause);
+            var p = At((double)i / steps);
+            Call("TabDrag", p);
+            var now = TabOnScreen();
+            // Away from the edges the tab has to stay exactly under the pointer.
+            if (p.X > work.Left + 200 && p.X < work.Right - 200 && p.Y > work.Top + 150 && p.Y < work.Bottom - 150)
+                off = Math.Max(off, Math.Abs(p.X - from.X - (now.X - tab.X)) + Math.Abs(p.Y - from.Y - (now.Y - tab.Y)));
+        }
+        if (rest) await Wait(120);
+        Call("TabRelease", At(1));
+        return off;
+    }
+
+    private static async Task SlideTab(Action<bool, string, double> report)
+    {
+        foreach (var (name, x, y) in new[] { ("bottom right", 1.0, 1.0), ("top left", 0.0, 0.0), ("bottom left", 0.0, 1.0), ("top right", 1.0, 0.0), ("right, a third down", 1.0, 0.33) })
+        {
+            double off = await Slide(new Point(x, y));
+            await Wait(900);
+            var tab = TabOnScreen();
+            var work = Win32.MonitorAt((int)tab.X + 20, (int)tab.Y + 20, out double s).rcWork;
+            bool side = x == 0 ? tab.X < work.Left && tab.Right > work.Left : tab.Right > work.Right && tab.X < work.Right;
+            double miss = Math.Abs(tab.Y + tab.Height / 2 - (work.Top + y * (work.Bottom - work.Top)));
+            report(off < 4 && side && miss < (y is 0 or 1 ? 50 : 4) * s && Stance0() == "Tab", $"tab slides to the {name} (strays {off:0.0} px)", 0);
+            Call("Open", true);
+            await Wait(700);
+            var panel = (Rect)Call("PanelOnScreen")!;
+            report(panel.X >= work.Left && panel.Y >= work.Top && panel.Right <= work.Right && panel.Bottom <= work.Bottom, "  and the shelf opens fully on the screen there", 0);
+            Call("CollapseToTab");
+            await Wait(700);
+        }
+        // Let go in the middle of a quick flick to the left.
+        await Slide(new Point(0.55, 0.5), 12, 8, rest: false);
+        await Wait(900);
+        report(library.Settings.Dock == Dropzone.Model.Dock.Left, "a flick carries it to the other side", 0);
+    }
+
+    private static string Stance0() => typeof(ShelfWindow).GetField("_stance", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_w)!.ToString()!;
 
     private static async Task Tour()
     {
@@ -248,6 +377,14 @@ internal static class UiTour
         Shot((FrameworkElement)ghost.Content, "25-ghost");
         ghost.GetType().GetMethod("End")!.Invoke(ghost, [true]);
         await Wait(500);
+        Call("CollapseToTab");
+        await Wait(800); Shot("20-tab");
+        foreach (var (pull, name) in new[] { (10.0, "21-tab-pulled"), (60.0, "22-tab-free") })
+        {
+            ((MotionValue)typeof(ShelfWindow).GetField("_pull", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_w)!).Jump(pull);
+            Call("CommitStage");
+            await Wait(100); Shot(name);
+        }
     }
 
     /// <summary>The process must also end cleanly after Windows' PDF renderer was used; the exit code tells.</summary>
@@ -345,6 +482,8 @@ internal static class UiTour
         for (int i = 0; i < 500; i++) library.Active.Items.Add(new ShelfItem { Kind = ItemKind.Text, Text = $"Note number {i}", Title = $"Note {i}" });
         await Wait(800);
         await Measure("collapse", () => Call("CollapseToTab"));
+        await Measure("slide the tab", () => _ = Slide(new Point(0, 0.9), 80, 5));
+        await Wait(900);
         await Measure("open", () => Call("Open", true));
         await Measure("switch shelf", () => Call("SelectShelf", library.Shelves[1]));
         await Measure("switch back", () => Call("SelectShelf", library.Shelves[0]));

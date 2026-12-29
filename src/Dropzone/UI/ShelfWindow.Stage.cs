@@ -16,10 +16,10 @@ public partial class ShelfWindow
 
     /// <summary>Transparent space around the panel for its shadow and for springs to overshoot into.</summary>
     private const double Halo = 28;
-    private const double EdgeGap = 12, TabWidth = 22, TabHeight = 78, DockReach = 44;
+    private const double EdgeGap = 12, TabWidth = 22, TabHeight = 78, PeekWidth = 8, DockReach = 44;
 
     private Stance _stance = Stance.Hidden;
-    private MotionValue _openX = null!, _openY = null!, _visible = null!, _panelX = null!, _winX = null!, _winY = null!;
+    private MotionValue _openX = null!, _openY = null!, _visible = null!, _peek = null!, _pull = null!, _panelX = null!, _winX = null!, _winY = null!;
     private readonly RectangleGeometry _bodyClip = new() { RadiusX = 18, RadiusY = 18 };
     private DispatcherTimer _idle = null!, _dwell = null!;
     private bool _shapeDirty, _moveDirty, _menuOpen, _dialogOpen, _resizing, _hiddenByFullscreen, _visiting;
@@ -34,6 +34,8 @@ public partial class ShelfWindow
         _winX = new MotionValue(0, _ => _moveDirty = true, 0.4);
         _winY = new MotionValue(0, _ => _moveDirty = true, 0.4);
         _visible = new MotionValue(0, ApplyVisibility);
+        _peek = new MotionValue(0, _ => _shapeDirty = true, 0.01);
+        _pull = new MotionValue(0, _ => _shapeDirty = _moveDirty = true, 0.1);
         Ticker.FrameDone += CommitStage;
 
         _idle = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(650) };
@@ -41,8 +43,15 @@ public partial class ShelfWindow
         _dwell = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(110) };
         _dwell.Tick += (_, _) => { _dwell.Stop(); if (_stance == Stance.Tab && CursorInside()) Open(); };
 
-        MouseEnter += (_, _) => { _idle.Stop(); if (_stance == Stance.Tab) _dwell.Start(); };
-        MouseLeave += (_, _) => { _dwell.Stop(); RestartIdle(); };
+        MouseEnter += (_, _) =>
+        {
+            RestartIdle();
+            if (_stance != Stance.Tab) return;
+            _peek.To(1, Spring.Bouncy);
+            if (_settings.OpenOnHover) _dwell.Start();
+        };
+        MouseLeave += (_, _) => { _dwell.Stop(); _peek.To(0, Spring.Tight); RestartIdle(); };
+        InitTabDrag();
         Deactivated += (_, _) => RestartIdle();
         DpiChanged += (_, _) => { Thumbnails.Scale = DpiScale; Dispatcher.BeginInvoke(() => Place(false)); };
         ApplySize();
@@ -60,6 +69,7 @@ public partial class ShelfWindow
         _openY.Jump(open);
         CommitStage();
         Reveal(toTab ? Stance.Tab : Stance.Open);
+        RestartIdle(Untouched);
         if (_library.IsFirstRun) DropCards();
     }
 
@@ -70,18 +80,22 @@ public partial class ShelfWindow
         if (_stance == Stance.Hidden) { Show(); _visible.To(1, Spring.Morph); }
         _stance = stance;
         Body.IsHitTestVisible = stance == Stance.Open;
+        Cursor = stance == Stance.Tab ? Cursors.Hand : null;
         _shapeDirty = true;
     }
 
     private void Open(bool stagger = true)
     {
         if (_stance == Stance.Open) return;
+        if (_tabHeld) ReleaseMouseCapture();
         if (_visiting) { _visiting = false; Place(false); } // Summoned while heading home from the cursor.
         bool wasHidden = _stance == Stance.Hidden;
         _hiddenByFullscreen = false;
         if (wasHidden) { _openX.Jump(1); _openY.Jump(1); }
         Reveal(Stance.Open);
         Raise();
+        RestartIdle(Untouched);
+        _peek.To(0, Spring.Tight);
         Body.Visibility = Visibility.Visible;
         // Width leads and height follows, so the tab unfolds instead of just scaling up.
         _openX.To(1, new Spring(0.34, 0.80));
@@ -201,21 +215,28 @@ public partial class ShelfWindow
 
     // ---------------------------------------------------------------- Auto-hide
 
+    /// <summary>How long the shelf waits after opening or a key press, when the pointer has not been on it.</summary>
+    private const int Untouched = 6000;
+
     private void RestartIdle() => RestartIdle(_settings.HideDelay);
 
+    /// <summary>
+    /// The timer runs the whole time the shelf is open. Waiting for the pointer to leave or for focus to go
+    /// is not enough: a shelf that opened by itself may never have had either.
+    /// </summary>
     private void RestartIdle(int delay)
     {
         _idle.Stop();
-        _idle.Interval = TimeSpan.FromMilliseconds(delay);
+        _idle.Interval = TimeSpan.FromMilliseconds(Math.Max(delay, _settings.HideDelay));
         if (_stance == Stance.Open && CanUseTab) _idle.Start();
     }
 
     private void OnIdle()
     {
-        if (_stance != Stance.Open || !CanUseTab || CursorInside()) { _idle.Stop(); return; }
-        bool busy = _menuOpen || _dialogOpen || _resizing || _headerDown || _dropping || _dragItems is not null || Toast.IsHitTestVisible ||
+        if (_stance != Stance.Open || !CanUseTab) { _idle.Stop(); return; }
+        bool busy = CursorInside() || _menuOpen || _dialogOpen || _resizing || _headerDown || _dropping || _dragItems is not null || Toast.IsHitTestVisible ||
                     _settingsWindow is { IsOpen: true } || _preview.IsOpen || _library.Shelves.Any(s => s.IsRenaming);
-        if (busy) return; // The timer keeps ticking and looks again.
+        if (busy) { _idle.Interval = TimeSpan.FromMilliseconds(_settings.HideDelay); return; } // Keeps ticking, and looks again soon.
         _idle.Stop();
         CollapseToTab();
     }
@@ -223,8 +244,14 @@ public partial class ShelfWindow
     private bool CursorInside()
     {
         Win32.GetCursorPos(out var p);
-        var shape = PanelOnScreen();
-        if (_stance == Stance.Tab) shape = OnScreen(TabRect);
+        var area = _stance == Stance.Tab ? TabRect : PanelRect;
+        // The gap between a docked shelf and the screen edge counts too: that is where the pointer is after using the tab.
+        if (_stance == Stance.Open && !_visiting)
+        {
+            if (_settings.Dock == Dock.Right) area.Width = Math.Max(area.Width, Width - area.X);
+            else if (_settings.Dock == Dock.Left && area.X > 0) area = new Rect(0, area.Y, area.Right, area.Height);
+        }
+        var shape = OnScreen(area);
         return shape.Contains(p.X, p.Y);
     }
 
@@ -244,8 +271,8 @@ public partial class ShelfWindow
     {
         get
         {
-            double y = Halo + (_settings.Height - TabHeight) / 2;
-            return _settings.Dock == Dock.Left ? new Rect(-14, y, TabWidth + 14, TabHeight) : new Rect(Width - TabWidth, y, TabWidth + 14, TabHeight);
+            double y = Halo + _tabOffset, wide = TabWide, away = TabShift;
+            return _settings.Dock == Dock.Left ? new Rect(away - TabHidden, y, wide + TabHidden, TabHeight) : new Rect(Width - wide - away, y, wide + TabHidden, TabHeight);
         }
     }
 
@@ -266,7 +293,7 @@ public partial class ShelfWindow
         if (_moveDirty)
         {
             _moveDirty = false;
-            Win32.SetWindowPos(_hwnd, 0, (int)Math.Round(_winX.Value), (int)Math.Round(_winY.Value), 0, 0,
+            Win32.SetWindowPos(_hwnd, 0, (int)Math.Round(WinLeft), (int)Math.Round(_winY.Value), 0, 0,
                 Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
         }
         if (!_shapeDirty) return;
@@ -296,7 +323,9 @@ public partial class ShelfWindow
         Body.Opacity = Math.Clamp((Math.Min(ox, oy) - 0.35) / 0.5, 0, 1);
 
         Pill.Opacity = Math.Clamp(1 - oy * 3.2, 0, 1);
-        PillMove.X = _settings.Dock == Dock.Left ? 0 : Width - TabWidth;
+        // Centred on the visible part at the edge, and on the whole tab once it is pulled free.
+        double centre = TabWide / 2 + TabShift - TabHidden / 2 * TabShift / PullRoom;
+        PillMove.X = (_settings.Dock == Dock.Left ? centre : Width - centre) - TabWidth / 2;
         PillMove.Y = tab.Top + (PillCount.Text.Length > 0 ? 13 : 26);
     }
 
@@ -314,7 +343,7 @@ public partial class ShelfWindow
     private Rect OnScreen(Rect inWindow)
     {
         double s = DpiScale;
-        return new Rect(_winX.Value + inWindow.X * s, _winY.Value + inWindow.Y * s, inWindow.Width * s, inWindow.Height * s);
+        return new Rect(WinLeft + inWindow.X * s, _winY.Value + inWindow.Y * s, inWindow.Width * s, inWindow.Height * s);
     }
 
     private Rect PanelOnScreen() => OnScreen(PanelRect);
@@ -322,7 +351,7 @@ public partial class ShelfWindow
     /// <summary>Moves the window to where the settings say it belongs, keeping it on a monitor that exists.</summary>
     private void Place(bool animate)
     {
-        if (_visiting) return; // Goes home by itself in EndVisit.
+        if (_visiting || _tabMoved) return; // Goes home by itself in EndVisit; TabRelease places it.
         Win32.POINT anchor;
         if (_settings is { X: { } sx, Y: { } sy }) anchor = new Win32.POINT { X = sx + 20, Y = sy + 20 };
         else Win32.GetCursorPos(out anchor);
@@ -339,6 +368,11 @@ public partial class ShelfWindow
             x = _settings.Dock == Dock.Right ? work.Right - w : work.Left;
             double gap = 8 * s, middle = work.Top + _settings.DockY * work.Height;
             y = Math.Clamp(middle - h / 2, work.Top - m + gap, Math.Max(work.Top - m + gap, work.Bottom - h + m - gap));
+            // The shelf has to stop short of a corner, but its tab goes all the way.
+            double offset = (ClampTab(middle - TabHeight / 2 * s, work, s) - y) / s - Halo;
+            if (animate && _stance == Stance.Tab) _winY.Offset((_tabOffset - offset) * s); // Same place on screen.
+            _tabOffset = offset;
+            _shapeDirty = true;
         }
 
         double px = PanelXFor(_settings.Dock);
@@ -346,7 +380,7 @@ public partial class ShelfWindow
         {
             _winX.To(x, Spring.Morph);
             _winY.To(y, Spring.Morph);
-            _panelX.To(px, Spring.Morph);
+            if (_stance == Stance.Tab) _panelX.Jump(px); else _panelX.To(px, Spring.Morph);
         }
         else
         {

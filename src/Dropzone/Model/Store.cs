@@ -41,6 +41,8 @@ public sealed record Settings
     // Behaviour
     public bool AutoHide { get; set; } = true;
     public int HideDelay { get; set; } = 650;
+    /// <summary>Off: the tab opens on a click or when something is dragged to it, not when the pointer passes.</summary>
+    public bool OpenOnHover { get; set; }
     public bool HideInFullscreen { get; set; } = true;
     public bool CaptureClipboard { get; set; }
     public bool RemoveAfterDrag { get; set; }

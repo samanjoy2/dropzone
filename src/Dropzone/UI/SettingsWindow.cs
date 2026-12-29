@@ -219,12 +219,13 @@ internal sealed class SettingsWindow : Window
     private void Behaviour(StackPanel p)
     {
         Section(p, "Position");
-        Row(p, "Place", "Or drag the shelf by its top edge", Choice(_s.Dock, [("Left edge", Model.Dock.Left), ("Right edge", Model.Dock.Right), ("Floating", Model.Dock.None)], v => { _s.Dock = v; Act(); }));
+        Row(p, "Place", "Or drag the shelf by its top, or its tab", Choice(_s.Dock, [("Left edge", Model.Dock.Left), ("Right edge", Model.Dock.Right), ("Floating", Model.Dock.None)], v => { _s.Dock = v; Act(); }));
         Toggle(p, "Stay above other windows", null, _s.OnTop, v => { _s.OnTop = v; Act(); });
 
         Section(p, "Edge tab");
         Toggle(p, "Collapse when not in use", "Needs the left or right edge", _s.AutoHide, v => { _s.AutoHide = v; Act(); });
         Row(p, "Wait before collapsing", null, Choice(_s.HideDelay, [("Short", 300), ("Normal", 650), ("Long", 1500), ("5 s", 5000)], v => { _s.HideDelay = v; Act(); }));
+        Row(p, "Open the tab with", "Dragging something to it always opens it", Choice(_s.OpenOnHover, [("A click", false), ("Pointing at it", true)], v => { _s.OpenOnHover = v; Act(); }));
         Toggle(p, "Show the number of items", null, _s.ShowCount, v => { _s.ShowCount = v; Act(); });
         Toggle(p, "Hide in full-screen apps", "Games, videos and presentations", _s.HideInFullscreen, v => { _s.HideInFullscreen = v; Act(); });
 

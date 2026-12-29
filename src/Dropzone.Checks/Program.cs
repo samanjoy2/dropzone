@@ -45,13 +45,15 @@ internal static class Program
         if (args is ["--tour", var data, var pictures]) return UiTour.Run(data, pictures);
         if (args is ["--film", var filmData, var frames]) return UiTour.Run(filmData, frames, film: true);
 
-        bool exit = args is ["--exit"];
+        bool exit = args is ["--exit"], fold = args is ["--fold"], tab = args is ["--tab"];
         // Beside the binaries rather than in %TEMP%, because temp files get special treatment by design.
-        _work = Path.Combine(AppContext.BaseDirectory, "work");
+        _work = Path.Combine(AppContext.BaseDirectory, "work" + string.Concat(args)); // Own folder, so that modes can run side by side.
         if (Directory.Exists(_work)) Directory.Delete(_work, true);
         Directory.CreateDirectory(_work);
         Stash.UseDataDir(Path.Combine(_work, "data"));
 
+        if (fold) return UiTour.Run(Path.Combine(_work, "data"), null, fold: true);
+        if (tab) return UiTour.Run(Path.Combine(_work, "data"), null, tab: true);
         if (exit) return UiTour.Run(Path.Combine(_work, "data"), null, exitPdf: MakePdf());
 
         Section("Springs", Springs);
